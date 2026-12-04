@@ -8,18 +8,21 @@ Excel에 기록된 불용품 발생일, 품목, 수량, 사유, 최종 처리 �
 
 ```text
 BBBPJT/
-├── inventory_app.py                 # Streamlit 웹앱
+├── streamlit_app.py                 # Streamlit 실행 진입점
+├── inventory_app.py                 # 대시보드 화면 및 상호작용
 ├── inventory_service.py             # Excel 읽기, 열 찾기, 검증 및 중복 제거
 ├── inventory_report.py              # 공통 분석, Word/Excel 내보내기
 ├── batch.py                         # input 폴더 일괄 처리
 ├── run_batch.bat                    # Windows 더블클릭 실행
-├── requirements.txt
+├── requirements.txt                 # 웹앱 실행 라이브러리
+├── requirements-dev.txt             # 테스트용 라이브러리
 ├── templates/
 │   └── company_report_template.docx # 회사 표준형 Word 템플릿
 ├── 실습데이터/
-│   └── 통합 문서 2.xlsx
+│   └── .gitkeep                     # 실제 Excel 데이터는 GitHub에 올리지 않음
 ├── input/                            # 일괄 처리 원본 Excel 투입 폴더
-└── output/                           # 생성 결과 저장 폴더
+├── output/                           # 생성 결과 저장 폴더
+└── .github/workflows/ci.yml          # GitHub Actions 자동 검사
 ```
 
 ## 1. Python 가상환경 만들기
@@ -49,10 +52,12 @@ VS Code 오른쪽 아래 또는 `Ctrl+Shift+P > Python: Select Interpreter`에�
 ```powershell
 .\.venv\Scripts\Activate.ps1
 $env:INVENTORY_LOCAL_OUTPUT="1"
-streamlit run inventory_app.py
+streamlit run streamlit_app.py
 ```
 
 브라우저가 열리지 않으면 터미널에 표시되는 로컬 URL(보통 `http://localhost:8501`)을 Chrome 또는 Edge에서 엽니다. 사이드바에서 Excel 파일을 업로드하고 날짜, 품목, 최종 처리 결과, 발생 사유 필터를 지정합니다. 화면의 표·KPI·의견과 Word/Excel 보고서는 같은 필터 조건을 사용합니다. **Word·Excel 보고서 생성**을 누르면 다운로드 파일을 만들고 로컬 `output` 폴더에도 날짜·시간이 붙은 파일로 저장합니다. 같은 이름의 파일이 있으면 번호를 덧붙여 보존합니다.
+
+VS Code에서 `실행 및 디버그`를 열고 **Run Streamlit dashboard**를 선택한 뒤 F5를 눌러도 실행할 수 있습니다. 이 설정은 로컬 결과 저장을 활성화하고 포트 8508을 사용합니다.
 
 ## 3. 폴더 일괄 처리하기
 
@@ -90,33 +95,40 @@ $env:INVENTORY_BATCH_INPUT="C:\Users\user\Desktop\BBBPJT\실습데이터"
 ## 테스트
 
 ```powershell
-pytest -q
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
 ```
 
-테스트는 첨부 Excel에서 중복 제거 및 합계 계산, 필터 반영, 잘못된 Excel의 오류 처리, Word/Excel 파일 생성과 시트 구성을 확인합니다.
+테스트는 별도로 생성한 안전한 예제 데이터로 중복 제거 및 합계 계산, 필터 반영, 잘못된 Excel의 오류 처리, Word/Excel 파일 생성과 시트 구성을 확인합니다. 첨부된 실제 Excel 파일은 테스트 코드에 포함하지 않습니다.
 
 ## GitHub에 올리기
 
-GitHub에서 빈 저장소를 만든 후 프로젝트 폴더 터미널에서 다음을 실행합니다. `YOUR-USER`와 `YOUR-REPOSITORY`는 본인 값으로 바꿉니다.
+1. [Git for Windows](https://git-scm.com/download/win)를 설치한 뒤 VS Code를 다시 엽니다.
+2. GitHub에서 새 저장소를 만듭니다. 회사 데이터가 들어갈 수 있으므로 저장소 공개 범위를 확인하고, 실제 Excel·보고서 파일을 커밋하지 마세요.
+3. VS Code 터미널에서 프로젝트 폴더를 연 다음 아래 명령을 실행합니다. `YOUR-USER`와 `YOUR-REPOSITORY`는 생성한 저장소에 맞게 바꿉니다.
 
 ```powershell
 git init
 git add .
+git status
 git commit -m "불용품 관리 대시보드 추가"
 git branch -M main
 git remote add origin https://github.com/YOUR-USER/YOUR-REPOSITORY.git
 git push -u origin main
 ```
 
-실제 기업 데이터, 비밀번호, `.venv`, 생성된 `output`은 저장소에 올리지 마세요. `.gitignore`가 가상환경과 결과 파일을 제외합니다.
+`git status`에 `실습데이터` 안의 Excel, `input` 원본, `output` 결과 또는 `.venv`가 보이면 커밋하지 말고 `.gitignore` 규칙을 먼저 확인하세요. 실제 Excel은 저장소의 `.gitignore`에서 제외됩니다.
 
 ## Streamlit Community Cloud 배포
 
-1. 프로젝트를 GitHub 저장소에 올립니다.
-2. [share.streamlit.io](https://share.streamlit.io/)에 로그인해 GitHub 저장소를 연결합니다.
-3. 앱 파일로 `inventory_app.py`를 선택해 배포합니다. Cloud가 `requirements.txt`에서 라이브러리를 설치합니다.
-4. 배포 앱에서는 Excel 파일 업로드 및 결과 다운로드를 이용합니다. `INVENTORY_LOCAL_OUTPUT`은 설정하지 마세요(기본값은 비활성화). Cloud 서버는 사용자 PC의 파일 시스템을 볼 수 없으며, 앱은 임의 서버 경로를 입력받거나 읽지 않습니다. `batch.py`와 `input` 폴더 방식은 로컬 PC에서만 실행합니다.
+1. 위 절차대로 프로젝트 코드를 GitHub 저장소에 push합니다.
+2. [Streamlit Community Cloud](https://share.streamlit.io/)에 접속해 GitHub 계정으로 로그인하고 **Create app**을 누릅니다.
+3. GitHub 저장소, 배포할 브랜치(보통 `main`), 앱 파일 경로 `streamlit_app.py`를 선택한 뒤 **Deploy**합니다.
+4. Cloud가 `requirements.txt`를 기준으로 설치하고 앱을 실행합니다. GitHub Actions는 push 및 pull request 때 `.github/workflows/ci.yml`에서 테스트와 구문 검사를 자동 수행합니다.
+5. 배포 후 앱 주소를 열어 Excel 파일 업로드와 보고서 다운로드를 확인합니다. `INVENTORY_LOCAL_OUTPUT`은 설정하지 마세요(기본값은 비활성화). Cloud 서버는 사용자 PC의 파일 시스템을 볼 수 없으며, `batch.py`와 `input` 폴더 방식은 로컬 PC에서만 실행합니다.
+
+GitHub 원격 저장소가 아직 없는 경우 저장소를 먼저 생성해야 합니다. 현재 프로젝트 폴더는 Git 저장소로 초기화되어 있지 않으므로, 위의 `git init`부터 실행하세요.
 
 ## 제공 데이터 확인 결과
 
-`통합 문서 2.xlsx`는 한 시트에 15건의 서로 다른 불용품 기록이 반복 포함된 구조입니다. 업무 열 기준 중복 30행을 제외하면 15건이 남습니다. 현재 데이터에 대해 기대되는 검산값은 기록 15건, 수량 249, 최종 금액 1,342,000, 재활용 결과 8건(건수 기준 약 53.3%)입니다. 상세 테스트는 프로젝트 가상환경에서 `pytest -q`로 다시 실행할 수 있습니다.
+제공된 `실습데이터/통합 문서 2.xlsx`는 한 시트에 15건의 서로 다른 불용품 기록이 반복 포함된 구조입니다. 업무 열 기준 중복 30행을 제외하면 15건이 남습니다. 로컬에서 검산한 값은 기록 15건, 수량 249, 최종 금액 1,342,000, 재활용 결과 8건(건수 기준 약 53.3%)입니다. 이 실제 파일은 `.gitignore`에 의해 GitHub 업로드 대상에서 제외됩니다.
