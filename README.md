@@ -65,6 +65,13 @@ streamlit run inventory_app.py
 
 3. 처리 로그를 확인합니다. 결과는 프로젝트의 `output` 폴더에 Word와 Excel 파일로 저장됩니다. 파일명에는 실행 날짜·시간이 포함되며, 같은 이름이 이미 있으면 번호를 덧붙여 덮어쓰지 않습니다.
 
+입력 폴더를 별도로 지정하려면 `INVENTORY_BATCH_INPUT` 환경변수를 설정합니다. 예를 들어 프로젝트 안의 `실습데이터` 폴더를 처리하려면:
+
+```powershell
+$env:INVENTORY_BATCH_INPUT="C:\Users\user\Desktop\BBBPJT\실습데이터"
+.\.venv\Scripts\python.exe batch.py
+```
+
 ## Excel 입력 형식
 
 필수 열: `발생 날짜`, `품목`, `수량`, `최종 폐기 및 활용`, `최종 금액`.
