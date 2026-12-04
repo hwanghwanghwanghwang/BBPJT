@@ -8,7 +8,13 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from inventory_report import build_analysis, create_excel_report, create_word_report, save_report_files
+from inventory_report import (
+    build_analysis,
+    create_excel_report,
+    create_powerpoint_report,
+    create_word_report,
+    save_report_files,
+)
 from inventory_service import load_workbooks
 
 
@@ -192,18 +198,22 @@ filter_signature = (
     tuple(selected_dispositions),
     tuple(selected_reasons),
 )
-if st.button("Word·Excel 보고서 생성", type="primary"):
+if st.button("Word·Excel·PPT 보고서 생성", type="primary"):
     try:
-        with st.spinner("Word 보고서와 Excel 분석 자료를 준비하고 있습니다..."):
+        with st.spinner("Word·Excel·PowerPoint 보고서를 준비하고 있습니다..."):
             word_bytes = create_word_report(analysis, ROOT / "templates" / "company_report_template.docx")
             excel_bytes = create_excel_report(analysis)
+            powerpoint_bytes = create_powerpoint_report(analysis)
             saved_paths = None
             if LOCAL_OUTPUT_ENABLED:
-                saved_paths = save_report_files(word_bytes, excel_bytes, ROOT / "output")
+                saved_paths = save_report_files(
+                    word_bytes, excel_bytes, ROOT / "output", powerpoint_bytes
+                )
         st.session_state["generated_reports"] = {
             "signature": filter_signature,
             "word": word_bytes,
             "excel": excel_bytes,
+            "powerpoint": powerpoint_bytes,
             "saved_paths": saved_paths,
         }
     except Exception as exc:
@@ -211,7 +221,7 @@ if st.button("Word·Excel 보고서 생성", type="primary"):
 
 generated = st.session_state.get("generated_reports")
 if generated and generated["signature"] == filter_signature:
-    report_col, excel_col = st.columns(2)
+    report_col, excel_col, powerpoint_col = st.columns(3)
     report_col.download_button(
         "Word 보고서 다운로드",
         data=generated["word"],
@@ -226,9 +236,16 @@ if generated and generated["signature"] == filter_signature:
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         use_container_width=True,
     )
+    powerpoint_col.download_button(
+        "PPT 보고서 다운로드",
+        data=generated["powerpoint"],
+        file_name=f"불용품_분석보고서_{start_date:%Y%m%d}_{end_date:%Y%m%d}.pptx",
+        mime="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        use_container_width=True,
+    )
     if generated["saved_paths"]:
         st.success(f"로컬 output 폴더에 저장했습니다: {generated['saved_paths'][0].parent}")
     else:
         st.caption("다운로드 파일은 현재 화면과 동일한 필터 조건입니다. Cloud 모드에서는 서버 폴더에 저장하지 않습니다.")
 else:
-    st.caption("보고서를 생성하면 현재 조건에 맞는 Word·Excel 파일을 다운로드할 수 있습니다.")
+    st.caption("보고서를 생성하면 현재 조건에 맞는 Word·Excel·PPT 파일을 다운로드할 수 있습니다.")

@@ -17,6 +17,13 @@ from openpyxl import Workbook
 from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
+from pptx import Presentation
+from pptx.chart.data import CategoryChartData
+from pptx.dml.color import RGBColor as PptRGBColor
+from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
+from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.util import Inches, Pt as PptPt
 
 
 CATEGORY_MAP = {
@@ -290,7 +297,308 @@ def create_excel_report(analysis: dict[str, Any]) -> bytes:
     return output.getvalue()
 
 
-def save_report_files(word_bytes: bytes, excel_bytes: bytes, output_dir: Path) -> tuple[Path, Path]:
+def create_powerpoint_report(analysis: dict[str, Any]) -> bytes:
+    presentation = Presentation()
+    presentation.slide_width = Inches(13.333)
+    presentation.slide_height = Inches(7.5)
+    blank_layout = presentation.slide_layouts[6]
+
+    navy = PptRGBColor(24, 50, 79)
+    teal = PptRGBColor(22, 140, 131)
+    blue = PptRGBColor(83, 132, 214)
+    amber = PptRGBColor(230, 162, 60)
+    pale = PptRGBColor(244, 247, 251)
+    ink = PptRGBColor(45, 59, 76)
+    muted = PptRGBColor(99, 114, 132)
+    white = PptRGBColor(255, 255, 255)
+    red = PptRGBColor(179, 38, 30)
+
+    def add_text(
+        slide: Any,
+        text: str,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        size: float = 16,
+        color: PptRGBColor = ink,
+        bold: bool = False,
+        align: Any = PP_ALIGN.LEFT,
+    ) -> Any:
+        box = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
+        frame = box.text_frame
+        frame.clear()
+        frame.word_wrap = True
+        frame.margin_left = Inches(0.06)
+        frame.margin_right = Inches(0.06)
+        frame.margin_top = Inches(0.03)
+        frame.margin_bottom = Inches(0.03)
+        paragraph = frame.paragraphs[0]
+        paragraph.alignment = align
+        run = paragraph.add_run()
+        run.text = str(text)
+        run.font.name = "Malgun Gothic"
+        run.font.size = PptPt(size)
+        run.font.bold = bold
+        run.font.color.rgb = color
+        return box
+
+    def add_background(slide: Any) -> None:
+        fill = slide.background.fill
+        fill.solid()
+        fill.fore_color.rgb = pale
+
+    def add_heading(slide: Any, title: str, page: int) -> None:
+        add_background(slide)
+        bar = slide.shapes.add_shape(
+            MSO_SHAPE.RECTANGLE, Inches(0), Inches(0), Inches(13.333), Inches(0.12)
+        )
+        bar.fill.solid()
+        bar.fill.fore_color.rgb = teal
+        bar.line.fill.background()
+        add_text(slide, title, 0.62, 0.34, 11.8, 0.52, 25, navy, True)
+        add_text(slide, "불용품 관리 실적 분석", 0.64, 7.12, 8.5, 0.2, 9, muted)
+        add_text(slide, f"{page:02d}", 12.1, 7.08, 0.55, 0.25, 10, muted, align=PP_ALIGN.RIGHT)
+
+    def add_panel(slide: Any, x: float, y: float, w: float, h: float) -> Any:
+        shape = slide.shapes.add_shape(
+            MSO_SHAPE.ROUNDED_RECTANGLE,
+            Inches(x), Inches(y), Inches(w), Inches(h),
+        )
+        shape.fill.solid()
+        shape.fill.fore_color.rgb = white
+        shape.line.color.rgb = PptRGBColor(224, 231, 239)
+        return shape
+
+    def add_table(
+        slide: Any,
+        frame: pd.DataFrame,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        max_rows: int = 8,
+    ) -> None:
+        if frame.empty:
+            add_text(slide, "선택 조건에 해당하는 데이터가 없습니다.", x + 0.1, y + 0.15, w - 0.2, 0.4, 13, muted)
+            return
+        display = frame.head(max_rows).copy()
+        table = slide.shapes.add_table(
+            len(display) + 1, len(display.columns),
+            Inches(x), Inches(y), Inches(w), Inches(h),
+        ).table
+        table.rows[0].height = Inches(0.42)
+        for row_idx in range(1, len(display) + 1):
+            table.rows[row_idx].height = Inches((h - 0.42) / len(display))
+        for col_idx, name in enumerate(display.columns):
+            cell = table.cell(0, col_idx)
+            cell.text = str(name)
+            cell.fill.solid()
+            cell.fill.fore_color.rgb = navy
+        for row_idx, values in enumerate(_table_rows(display), 1):
+            for col_idx, value in enumerate(values):
+                cell = table.cell(row_idx, col_idx)
+                if isinstance(value, float):
+                    cell.text = f"{value:,.2f}".rstrip("0").rstrip(".")
+                elif isinstance(value, int):
+                    cell.text = f"{value:,}"
+                else:
+                    cell.text = str(value)
+                cell.fill.solid()
+                cell.fill.fore_color.rgb = white if row_idx % 2 else pale
+        for row_idx in range(len(display) + 1):
+            for col_idx in range(len(display.columns)):
+                cell = table.cell(row_idx, col_idx)
+                cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+                cell.margin_left = Inches(0.08)
+                cell.margin_right = Inches(0.06)
+                cell.margin_top = Inches(0.03)
+                cell.margin_bottom = Inches(0.03)
+                for paragraph in cell.text_frame.paragraphs:
+                    paragraph.alignment = PP_ALIGN.LEFT
+                    for run in paragraph.runs:
+                        run.font.name = "Malgun Gothic"
+                        run.font.size = PptPt(10)
+                        run.font.bold = row_idx == 0
+                        run.font.color.rgb = white if row_idx == 0 else ink
+
+    # Cover
+    slide = presentation.slides.add_slide(blank_layout)
+    add_background(slide)
+    accent = slide.shapes.add_shape(
+        MSO_SHAPE.RECTANGLE, Inches(0), Inches(0), Inches(0.22), Inches(7.5)
+    )
+    accent.fill.solid()
+    accent.fill.fore_color.rgb = teal
+    accent.line.fill.background()
+    add_text(slide, "업무 실적 분석", 0.9, 1.38, 10.8, 0.48, 20, teal, True)
+    add_text(slide, "불용품 처리 실적 보고서", 0.9, 2.0, 11.2, 1.0, 34, navy, True)
+    add_text(
+        slide,
+        f"분석 대상 기간  {analysis['start_date']} ~ {analysis['end_date']}",
+        0.94, 3.18, 9.8, 0.42, 17, ink,
+    )
+    add_text(
+        slide,
+        f"작성일  {datetime.now():%Y년 %m월 %d일}    |    기준 기록 {analysis['kpis']['건수']:,}건",
+        0.94, 3.72, 10.8, 0.35, 12, muted,
+    )
+    add_panel(slide, 0.9, 5.12, 11.4, 0.98)
+    add_text(
+        slide,
+        "제공된 기록의 발생일·품목·수량·최종 처리 결과·금액을 분석했습니다. "
+        "확인할 수 없는 원인은 단정하지 않고 후속 확인 항목으로 구분했습니다.",
+        1.16, 5.37, 10.9, 0.52, 13, ink,
+    )
+
+    # Summary KPIs and observations
+    slide = presentation.slides.add_slide(blank_layout)
+    add_heading(slide, "종합 실적 및 주요 KPI", 2)
+    kpis = analysis["kpis"]
+    cards = [
+        ("처리 기록", f"{kpis['건수']:,}건", teal),
+        ("처리 수량", f"{kpis['수량']:,.0f}", blue),
+        ("최종 금액 합계", f"{kpis['금액']:,.0f}", amber),
+        ("재활용·매각 비중", f"{kpis['재활용비중']:.1f}%", teal),
+    ]
+    for index, (label, value, color) in enumerate(cards):
+        x = 0.65 + index * 3.16
+        add_panel(slide, x, 1.25, 2.9, 1.42)
+        add_text(slide, label, x + 0.16, 1.5, 2.58, 0.3, 12, muted)
+        add_text(slide, value, x + 0.16, 1.91, 2.58, 0.5, 23, color, True)
+    add_panel(slide, 0.65, 3.0, 12.0, 3.5)
+    add_text(slide, "종합 분석 의견", 0.92, 3.28, 11.4, 0.35, 17, navy, True)
+    for index, note in enumerate(analysis["의견"][:5]):
+        add_text(slide, f"• {note}", 0.98, 3.85 + index * 0.48, 11.25, 0.42, 12, ink)
+
+    # Disposition breakdown
+    slide = presentation.slides.add_slide(blank_layout)
+    add_heading(slide, "최종 처리 결과 분석", 3)
+    add_panel(slide, 0.65, 1.15, 7.35, 5.7)
+    add_panel(slide, 8.22, 1.15, 4.43, 5.7)
+    disposition = analysis["처리별"]
+    if not disposition.empty:
+        chart_data = CategoryChartData()
+        chart_data.categories = disposition["처리결과"].astype(str).tolist()
+        chart_data.add_series("처리 건수", disposition["건수"].astype(float).tolist())
+        chart = slide.shapes.add_chart(
+            XL_CHART_TYPE.COLUMN_CLUSTERED,
+            Inches(0.95), Inches(1.65), Inches(6.75), Inches(4.6),
+            chart_data,
+        ).chart
+        chart.has_legend = False
+        chart.has_title = False
+        chart.value_axis.has_major_gridlines = True
+        chart.value_axis.tick_labels.font.name = "Malgun Gothic"
+        chart.value_axis.tick_labels.font.size = PptPt(10)
+        chart.category_axis.tick_labels.font.name = "Malgun Gothic"
+        chart.category_axis.tick_labels.font.size = PptPt(11)
+        series = chart.series[0]
+        series.format.fill.solid()
+        series.format.fill.fore_color.rgb = teal
+        series.format.line.fill.background()
+        for point in series.points:
+            point.data_label.has_value = True
+            point.data_label.font.name = "Malgun Gothic"
+            point.data_label.font.size = PptPt(11)
+    else:
+        add_text(slide, "처리 결과 데이터가 없습니다.", 1.1, 3.0, 6.4, 0.5, 14, muted)
+    add_text(slide, "처리 결과 요약", 8.52, 1.5, 3.85, 0.38, 16, navy, True)
+    add_table(slide, disposition, 8.48, 2.05, 3.88, 3.3, max_rows=6)
+    add_text(
+        slide,
+        f"재활용·매각 비중은 전체 {kpis['건수']:,}건 중 "
+        f"{kpis['재활용비중']:.1f}%입니다.",
+        8.55, 5.68, 3.75, 0.8, 12, ink,
+    )
+
+    # Time trend
+    slide = presentation.slides.add_slide(blank_layout)
+    add_heading(slide, "연도 및 월 실적 분석", 4)
+    add_panel(slide, 0.65, 1.15, 8.15, 5.72)
+    add_panel(slide, 9.02, 1.15, 3.63, 5.72)
+    monthly = analysis["월별"]
+    if not monthly.empty:
+        pivot = monthly.pivot_table(
+            index="월", columns="처리결과", values="건수", aggfunc="sum", fill_value=0
+        )
+        chart_data = CategoryChartData()
+        chart_data.categories = pivot.index.astype(str).tolist()
+        for result in pivot.columns:
+            chart_data.add_series(str(result), pivot[result].astype(float).tolist())
+        chart = slide.shapes.add_chart(
+            XL_CHART_TYPE.COLUMN_STACKED,
+            Inches(0.95), Inches(1.75), Inches(7.55), Inches(4.55),
+            chart_data,
+        ).chart
+        chart.has_title = False
+        chart.has_legend = True
+        chart.legend.position = XL_LEGEND_POSITION.BOTTOM
+        chart.legend.include_in_layout = False
+        chart.legend.font.name = "Malgun Gothic"
+        chart.legend.font.size = PptPt(9)
+        chart.value_axis.has_major_gridlines = True
+        chart.value_axis.tick_labels.font.name = "Malgun Gothic"
+        chart.value_axis.tick_labels.font.size = PptPt(9)
+        chart.category_axis.tick_labels.font.name = "Malgun Gothic"
+        chart.category_axis.tick_labels.font.size = PptPt(8)
+        for series, color in zip(chart.series, (teal, blue, amber, muted)):
+            series.format.fill.solid()
+            series.format.fill.fore_color.rgb = color
+            series.format.line.fill.background()
+    else:
+        add_text(slide, "월별 데이터가 없습니다.", 1.2, 3.0, 6.7, 0.5, 14, muted)
+    add_text(slide, "연도별 집계", 9.32, 1.5, 3.0, 0.35, 15, navy, True)
+    yearly = analysis["연도별"].copy()
+    if not yearly.empty:
+        yearly["연도"] = yearly["연도"].astype(str)
+    add_table(slide, yearly, 9.3, 2.0, 3.05, 3.9, max_rows=8)
+    add_text(slide, "월별 건수는 최종 처리 결과별 누적 표시입니다.", 9.33, 6.1, 2.98, 0.48, 10, muted)
+
+    # Product analysis
+    slide = presentation.slides.add_slide(blank_layout)
+    add_heading(slide, "품목별 실적 분석", 5)
+    add_panel(slide, 0.65, 1.15, 12.0, 5.72)
+    add_text(slide, "최종 금액 상위 품목", 0.98, 1.45, 11.2, 0.38, 17, navy, True)
+    add_table(slide, analysis["품목별"], 0.98, 2.0, 11.32, 3.8, max_rows=10)
+    if not analysis["사유별"].empty:
+        top_reason = analysis["사유별"].iloc[0]
+        reason_text = (
+            f"기록 건수가 가장 많은 발생 사유: {top_reason['발생사유']} "
+            f"({int(top_reason['건수']):,}건)."
+        )
+    else:
+        reason_text = "발생 사유 분석 데이터가 없습니다."
+    add_text(slide, reason_text, 1.02, 6.05, 11.2, 0.45, 12, ink)
+
+    # Checks and actions
+    slide = presentation.slides.add_slide(blank_layout)
+    add_heading(slide, "주요 확인 사항 및 후속 조치", 6)
+    add_panel(slide, 0.65, 1.15, 5.88, 5.72)
+    add_panel(slide, 6.78, 1.15, 5.88, 5.72)
+    add_text(slide, "추가 확인이 필요한 사항", 0.98, 1.5, 5.15, 0.4, 17, navy, True)
+    for index, item in enumerate(analysis["주요확인"]):
+        add_text(slide, f"• {item}", 1.02, 2.1 + index * 0.83, 5.05, 0.7, 12, red if index == 0 and not analysis["validation"].empty else ink)
+    add_text(slide, "개선방안 및 후속 조치", 7.1, 1.5, 5.15, 0.4, 17, navy, True)
+    for index, item in enumerate(analysis["후속조치"]):
+        add_text(slide, f"{index + 1}. {item}", 7.14, 2.1 + index * 0.83, 5.05, 0.7, 12, ink)
+    add_text(
+        slide,
+        "본 자료는 선택된 분석 조건과 제공 데이터 기준이며, 자료에 없는 원인은 추정하지 않았습니다.",
+        1.02, 6.12, 11.2, 0.4, 11, muted,
+    )
+
+    output = BytesIO()
+    presentation.save(output)
+    return output.getvalue()
+
+
+def save_report_files(
+    word_bytes: bytes,
+    excel_bytes: bytes,
+    output_dir: Path,
+    powerpoint_bytes: bytes | None = None,
+) -> tuple[Path, Path, Path | None]:
     output_dir.mkdir(parents=True, exist_ok=True)
     stem = f"불용품_분석_{datetime.now():%Y%m%d_%H%M%S}"
     index = 0
@@ -298,12 +606,20 @@ def save_report_files(word_bytes: bytes, excel_bytes: bytes, output_dir: Path) -
         suffix = "" if index == 0 else f"_{index:02d}"
         word_path = output_dir / f"{stem}{suffix}.docx"
         excel_path = output_dir / f"{stem}{suffix}.xlsx"
-        if not word_path.exists() and not excel_path.exists():
+        powerpoint_path = output_dir / f"{stem}{suffix}.pptx"
+        if (
+            not word_path.exists()
+            and not excel_path.exists()
+            and (powerpoint_bytes is None or not powerpoint_path.exists())
+        ):
             break
         index += 1
     word_path.write_bytes(word_bytes)
     excel_path.write_bytes(excel_bytes)
-    return word_path, excel_path
+    if powerpoint_bytes is not None:
+        powerpoint_path.write_bytes(powerpoint_bytes)
+        return word_path, excel_path, powerpoint_path
+    return word_path, excel_path, None
 
 
 def _chart_image(analysis: dict[str, Any]) -> BytesIO:

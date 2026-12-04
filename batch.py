@@ -5,7 +5,13 @@ import os
 from pathlib import Path
 import sys
 
-from inventory_report import build_analysis, create_excel_report, create_word_report, save_report_files
+from inventory_report import (
+    build_analysis,
+    create_excel_report,
+    create_powerpoint_report,
+    create_word_report,
+    save_report_files,
+)
 from inventory_service import WorkbookDataError, load_workbooks
 
 
@@ -67,10 +73,14 @@ def run_batch() -> int:
 
     word_bytes = create_word_report(analysis, TEMPLATE)
     excel_bytes = create_excel_report(analysis)
-    word_path, excel_path = save_report_files(word_bytes, excel_bytes, OUTPUT_DIR)
+    powerpoint_bytes = create_powerpoint_report(analysis)
+    word_path, excel_path, powerpoint_path = save_report_files(
+        word_bytes, excel_bytes, OUTPUT_DIR, powerpoint_bytes
+    )
     print(f"[완료] 분석 데이터: {analysis['kpis']['건수']:,}건, 중복/오류 확인 {len(validation):,}건")
     print(f"[완료] Word 보고서: {word_path}")
     print(f"[완료] Excel 분석 자료: {excel_path}")
+    print(f"[완료] PowerPoint 보고서: {powerpoint_path}")
     return 0
 
 

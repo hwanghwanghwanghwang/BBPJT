@@ -11,7 +11,7 @@ BBBPJT/
 ├── streamlit_app.py                 # Streamlit 실행 진입점
 ├── inventory_app.py                 # 대시보드 화면 및 상호작용
 ├── inventory_service.py             # Excel 읽기, 열 찾기, 검증 및 중복 제거
-├── inventory_report.py              # 공통 분석, Word/Excel 내보내기
+├── inventory_report.py              # 공통 분석, Word/Excel/PPT 내보내기
 ├── batch.py                         # input 폴더 일괄 처리
 ├── run_batch.bat                    # Windows 더블클릭 실행
 ├── requirements.txt                 # 웹앱 실행 라이브러리
@@ -55,7 +55,7 @@ $env:INVENTORY_LOCAL_OUTPUT="1"
 streamlit run streamlit_app.py
 ```
 
-브라우저가 열리지 않으면 터미널에 표시되는 로컬 URL(보통 `http://localhost:8501`)을 Chrome 또는 Edge에서 엽니다. 사이드바에서 Excel 파일을 업로드하고 날짜, 품목, 최종 처리 결과, 발생 사유 필터를 지정합니다. 화면의 표·KPI·의견과 Word/Excel 보고서는 같은 필터 조건을 사용합니다. **Word·Excel 보고서 생성**을 누르면 다운로드 파일을 만들고 로컬 `output` 폴더에도 날짜·시간이 붙은 파일로 저장합니다. 같은 이름의 파일이 있으면 번호를 덧붙여 보존합니다.
+브라우저가 열리지 않으면 터미널에 표시되는 로컬 URL(보통 `http://localhost:8501`)을 Chrome 또는 Edge에서 엽니다. 사이드바에서 Excel 파일을 업로드하고 날짜, 품목, 최종 처리 결과, 발생 사유 필터를 지정합니다. 화면의 표·KPI·의견과 Word/Excel/PPT 보고서는 같은 필터 조건을 사용합니다. **Word·Excel·PPT 보고서 생성**을 누르면 세 파일을 다운로드하고 로컬 `output` 폴더에도 날짜·시간이 붙은 파일로 저장합니다. 같은 이름의 파일이 있으면 번호를 덧붙여 보존합니다.
 
 VS Code에서 `실행 및 디버그`를 열고 **Run Streamlit dashboard**를 선택한 뒤 F5를 눌러도 실행할 수 있습니다. 이 설정은 로컬 결과 저장을 활성화하고 포트 8508을 사용합니다.
 
@@ -68,7 +68,7 @@ VS Code에서 `실행 및 디버그`를 열고 **Run Streamlit dashboard**를 �
 .\.venv\Scripts\python.exe batch.py
 ```
 
-3. 처리 로그를 확인합니다. 결과는 프로젝트의 `output` 폴더에 Word와 Excel 파일로 저장됩니다. 파일명에는 실행 날짜·시간이 포함되며, 같은 이름이 이미 있으면 번호를 덧붙여 덮어쓰지 않습니다.
+3. 처리 로그를 확인합니다. 결과는 프로젝트의 `output` 폴더에 Word, Excel, PowerPoint 파일로 저장됩니다. 파일명에는 실행 날짜·시간이 포함되며, 같은 이름이 이미 있으면 번호를 덧붙여 덮어쓰지 않습니다.
 
 입력 폴더를 별도로 지정하려면 `INVENTORY_BATCH_INPUT` 환경변수를 설정합니다. 예를 들어 프로젝트 안의 `실습데이터` 폴더를 처리하려면:
 
@@ -89,6 +89,7 @@ $env:INVENTORY_BATCH_INPUT="C:\Users\user\Desktop\BBBPJT\실습데이터"
 
 - Word: 표준 양식의 제목, 작성 시각, 분석 기간, 개요, KPI, 월별·품목별 표, 시각화, 문제점 및 확인 사항, 분석 의견, 후속 조치를 채웁니다.
 - Excel: `종합 요약`, `통합 불용품 실적`, `연도별 분석`, `월별 분석`, `처리결과별 분석`, `품목별 분석`, `발생사유별 분석`, `데이터 검증 결과` 시트를 생성합니다.
+- PowerPoint: 표지, KPI 요약, 처리 결과 차트, 연·월 추이, 품목별 표, 추가 확인 사항과 후속 조치 슬라이드를 생성합니다.
 - 처리 분류는 기록된 최종 결과를 기준으로 재사용, 재활용·매각, 폐기 및 분류 확인 필요로 표시합니다. 재사용 수요, 매각 가격 적정성, 폐기 규정 준수 여부 등 원자료만으로 검증할 수 없는 사항은 **추가 확인 사항**으로 표현합니다.
 - 사용자 업로드 파일을 외부 서비스로 전송하지 않습니다. 생성형 AI, API 키, OCR, 외부 데이터베이스를 사용하지 않습니다.
 
@@ -99,7 +100,7 @@ python -m pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-테스트는 별도로 생성한 안전한 예제 데이터로 중복 제거 및 합계 계산, 필터 반영, 잘못된 Excel의 오류 처리, Word/Excel 파일 생성과 시트 구성을 확인합니다. 첨부된 실제 Excel 파일은 테스트 코드에 포함하지 않습니다.
+테스트는 별도로 생성한 안전한 예제 데이터로 중복 제거 및 합계 계산, 필터 반영, 잘못된 Excel의 오류 처리, Word/Excel/PowerPoint 파일 생성과 구성을 확인합니다. 첨부된 실제 Excel 파일은 테스트 코드에 포함하지 않습니다.
 
 ## GitHub에 올리기
 
